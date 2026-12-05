@@ -6,7 +6,7 @@
 
 **GitHub Repository Link:** https://github.com/ArnavXT/yubi-challenge-4-arnav-tripathi
 
-**Target Commit Hash:** `2d2e90330b9089dd4161bc1ee8f7f4cdf30012d8` (code freeze; `submission-v1`)
+**Target Commit Hash:** `b6edab37778a71794561d93baf79f4f1b94f4d93` (code freeze; `submission-v1`)
 
 ## 1. Problem Definition
 Autonomous lending, KYC, and collections voice agents at 100,000 calls/day (~1.2 calls/s, 10x bursts) face RBI Fair Practices and DPDP constraints: calling windows, AI/recording disclosure, KYC-before-disclosure, harassment bans, grounded promises, DNC/distress escalation, attempt caps, PII masking, and prompt-injection resistance. The auditor must be more trustworthy than the agent: deterministic on hard rules, statistically bounded on fuzzy rules, and fail-closed.
