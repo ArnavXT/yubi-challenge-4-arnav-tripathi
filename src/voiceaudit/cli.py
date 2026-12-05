@@ -21,7 +21,7 @@ from voiceaudit.report import (
     write_prometheus_metrics,
 )
 from voiceaudit.simulator import generate_dataset
-from voiceaudit.stats import cusum_detect
+from voiceaudit.stats import cusum_detect, rule_of_three_upper
 from voiceaudit.store import verify_audit_chain
 
 
@@ -203,6 +203,45 @@ def _cmd_bench(args: argparse.Namespace) -> int:
         flush=True,
     )
 
+    realistic_n = min(4000, args.count)
+    realistic_calls = generate_dataset(
+        count=realistic_n,
+        seed=args.seed + 30,
+        violation_rate=0.04,
+        adversarial_rate=0.05,
+        malformed_rate=0.0,
+    )
+    realistic_res = pipeline.run([sc.payload for sc in realistic_calls], workers=max_w)
+    realistic_rep = build_evaluation_report(
+        realistic_res, realistic_calls, seed=args.seed + 30, workers=max_w
+    )
+    rs = realistic_rep.summary
+    print(
+        f"[Realistic 4% (n={realistic_n})] PASS={rs['pass_count']} VIOLATION={rs['violation_count']} "
+        f"NEEDS_REVIEW={rs['needs_review_count']} rate={float(rs['violation_rate']) * 100:.2f}% "
+        f"[{float(rs['ci_lower']) * 100:.2f}%, {float(rs['ci_upper']) * 100:.2f}%]",
+        flush=True,
+    )
+
+    clean_n = min(2000, args.count)
+    clean_calls = generate_dataset(
+        count=clean_n,
+        seed=args.seed + 40,
+        violation_rate=0.0,
+        adversarial_rate=0.05,
+        malformed_rate=0.0,
+    )
+    clean_res = pipeline.run([sc.payload for sc in clean_calls], workers=max_w)
+    clean_rep = build_evaluation_report(clean_res, clean_calls, seed=args.seed + 40, workers=max_w)
+    cs = clean_rep.summary
+    clean_fp = int(cs["violation_count"]) + int(cs["needs_review_count"])
+    clean_r3 = rule_of_three_upper(clean_n)
+    print(
+        f"[Clean 0% (n={clean_n})] PASS={cs['pass_count']} FP_VIOLATION={cs['violation_count']} "
+        f"NEEDS_REVIEW={cs['needs_review_count']} rule_of_three_95_upper<={clean_r3:.5f}",
+        flush=True,
+    )
+
     assert last_result is not None
     final_report = build_evaluation_report(last_result, sim_calls, seed=args.seed, workers=max_w)
     render_html_report(final_report, out_dir / "report.html")
@@ -214,6 +253,16 @@ def _cmd_bench(args: argparse.Namespace) -> int:
                 "scaling": bench_rows,
                 "burst_10k_throughput": round(burst_res.throughput_calls_per_sec, 1),
                 "cusum_delay_calls": delay_batches * batch_size,
+                "realistic_scenario": {
+                    "summary": realistic_rep.summary,
+                    "policies": realistic_rep.policy_rows,
+                },
+                "clean_scenario": {
+                    "summary": clean_rep.summary,
+                    "false_positives_or_reviews": clean_fp,
+                    "rule_of_three_upper_bound": clean_r3,
+                    "policies": clean_rep.policy_rows,
+                },
                 "final_summary": final_report.summary,
                 "policies": final_report.policy_rows,
             },

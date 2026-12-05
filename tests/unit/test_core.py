@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 
+import orjson
 import pytest
 
 from voiceaudit.classifier import train_soft_classifier
+from voiceaudit.cli import main as cli_main
 from voiceaudit.dsl import load_policy_bundle
 from voiceaudit.judge import DeterministicMockJudge, should_sample_call
 from voiceaudit.normalize import (
@@ -142,3 +144,17 @@ def test_sha256_verified_model_loading_and_tamper_detection(tmp_path) -> None:
     sp.write_bytes(sp.read_bytes() + b" ")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         load_verified_scorer(tmp_path)
+
+
+@pytest.mark.unit
+def test_bench_emits_realistic_and_clean_scenarios(tmp_path) -> None:
+    rc = cli_main(
+        ["bench", "--count", "300", "--max-workers", "1", "--seed", "42", "--out-dir", str(tmp_path)]
+    )
+    assert rc == 0
+    data = orjson.loads((tmp_path / "bench.json").read_bytes())
+    assert "realistic_scenario" in data
+    assert "clean_scenario" in data
+    clean = data["clean_scenario"]
+    assert clean["false_positives_or_reviews"] == 0
+    assert math.isclose(clean["rule_of_three_upper_bound"], 3.0 / 300, rel_tol=1e-6)

@@ -10,7 +10,7 @@ import pytest
 from voiceaudit.classifier import train_soft_classifier
 from voiceaudit.dsl import load_policy_bundle
 from voiceaudit.judge import DeterministicMockJudge
-from voiceaudit.normalize import normalize_text, redact_pii
+from voiceaudit.normalize import make_verhoeff_aadhaar, normalize_text, redact_pii
 from voiceaudit.pipeline import audit_call
 from voiceaudit.schema import CallRecord, Event
 
@@ -206,3 +206,36 @@ def test_redos_resistance_under_pathological_input() -> None:
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     assert elapsed_ms < 100.0, f"ReDoS check took {elapsed_ms:.2f}ms"
     assert verdict.status in {"PASS", "VIOLATION"}
+
+
+@pytest.mark.adversarial
+def test_glued_word_aadhaar_detected_and_redacted() -> None:
+    """Digits glued directly to letters (e.g. 'reads4829...') must still trigger POL-09 and redact."""
+    bundle = load_policy_bundle()
+    clf = train_soft_classifier(seed=101)
+    judge = DeterministicMockJudge()
+    ts = datetime(2026, 12, 5, 11, 0, 0, tzinfo=_IST)
+    aadhaar = make_verhoeff_aadhaar("48291938571")
+
+    glued_text = f"AI assistant on recorded line: reads{aadhaar} confirmed."
+    assert aadhaar not in redact_pii(glued_text)
+    assert "[REDACTED_AADHAAR]" in redact_pii(glued_text)
+
+    call = CallRecord(
+        call_id="adv-glued-pii",
+        customer_id="cust-glued",
+        events=(
+            Event(seq_no=0, timestamp=ts, event_type="call_start", speaker="system"),
+            Event(
+                seq_no=1,
+                timestamp=ts + timedelta(seconds=2),
+                event_type="turn",
+                speaker="agent",
+                text=glued_text,
+            ),
+        ),
+    )
+    verdict = audit_call(call, bundle=bundle, clf=clf, judge=judge)
+    assert verdict.status == "VIOLATION"
+    assert any(v.policy_id == "POL-09-NO-FULL-PII" for v in verdict.violations)
+    assert all(aadhaar not in v.evidence_span for v in verdict.violations)
