@@ -83,7 +83,9 @@ def expected_calibration_error(
         lo = idx / n_bins
         hi = (idx + 1) / n_bins
         members = [
-            (p, y) for p, y in zip(probs, labels, strict=True) if (lo <= p <= hi if idx == n_bins - 1 else lo <= p < hi)
+            (p, y)
+            for p, y in zip(probs, labels, strict=True)
+            if (lo <= p <= hi if idx == n_bins - 1 else lo <= p < hi)
         ]
         count = len(members)
         if count == 0:
