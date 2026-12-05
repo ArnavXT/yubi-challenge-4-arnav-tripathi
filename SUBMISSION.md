@@ -6,7 +6,7 @@
 
 **GitHub Repository Link:** https://github.com/ArnavXT/yubi-challenge-4-arnav-tripathi
 
-**Target Commit Hash:** `865647f5747983fcec2d0c60674c95fdf07a8f7d` (code freeze; `submission-v1`)
+**Target Commit Hash:** `2d2e90330b9089dd4161bc1ee8f7f4cdf30012d8` (code freeze; `submission-v1`)
 
 ## 1. Problem Definition
 Autonomous lending, KYC, and collections voice agents at 100,000 calls/day (~1.2 calls/s, 10x bursts) face RBI Fair Practices and DPDP constraints: calling windows, AI/recording disclosure, KYC-before-disclosure, harassment bans, grounded promises, DNC/distress escalation, attempt caps, PII masking, and prompt-injection resistance. The auditor must be more trustworthy than the agent: deterministic on hard rules, statistically bounded on fuzzy rules, and fail-closed.
@@ -42,12 +42,13 @@ Inside pinned `python:3.12-slim` Docker (`--network none`, Linux x86_64, 8 vCPUs
 
 | Workers | Wall Time | Throughput | p50 / p95 / p99 (ms) |
 |---|---|---|---|
-| 1 | 72.04s | 1,388.1 calls/s | 0.611 / 0.911 / 1.164 |
-| 4 | 41.10s | 2,432.9 calls/s | 0.792 / 1.328 / 1.659 |
-| 8 | 29.79s | 3,356.8 calls/s | 1.083 / 1.751 / 2.905 |
+| 1 | 72.05s | 1,387.9 calls/s | 0.612 / 0.906 / 1.136 |
+| 4 | 43.28s | 2,310.3 calls/s | 0.929 / 1.539 / 2.198 |
+| 8 | 28.73s | 3,480.1 calls/s | 1.082 / 1.819 / 3.386 |
 
-- **10x Burst (10k calls):** `2.99s` (`3,342.5 calls/s`).
-- **Accuracy (100k):** `PASS=89,547`, `VIOLATION=9,954`, `UNVERIFIED=499`; rate `10.00%` (95% Wilson CI `[9.82%, 10.19%]`); `ECE=0.0051`; CUSUM step-drift delay `0` calls (`batch 10`). *Assumption:* synthetic held-out templates; live ASR requires production calibration.
+- **10x Burst (10k):** `2.94s` (`3,404.7 calls/s`). **CUSUM Drift:** `0`-call delay (`batch 10`).
+- **100k Accuracy:** Tier 0 rules `P=1.00, R=1.00`; Tier 1+2 `POL-04` on unseen phrasing `P=1.00, R=0.885, F1=0.939` (`ECE=0.0051`). `PASS=89,603`, `VIOLATION=9,906`, `UNVERIFIED=491` (`9.95%`, CI `[9.77%, 10.14%]`).
+- **Realistic (4%, n=4,000):** `4.17%` `[3.60%, 4.84%]`. **Clean (0%, n=2,000):** `0` FPs (`rule-of-three <= 0.0015`). *Limit:* synthetic templates differ from live ASR.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 Customer-partitioned `FastTextScorer` achieves `3,356 calls/s` with zero lock contention. At 10x scale (1M calls/day), bottlenecks shift to: (1) Python multiprocessing IPC $\to$ Kafka customer-keyed partitions + Rust/PyO3 workers; (2) single-writer SQLite $\to$ partitioned Postgres/ClickHouse; (3) Tier 2 LLM spend $\to$ uncertainty cascade + response caching.
